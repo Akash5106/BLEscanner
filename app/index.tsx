@@ -1,3 +1,4 @@
+import { Buffer } from "buffer";
 import { useState } from "react";
 import {
   Alert,
@@ -9,8 +10,10 @@ import {
   TouchableOpacity,
   View,
 } from "react-native";
-import { BleManager } from "react-native-ble-plx";
+import { BleManager, Device } from "react-native-ble-plx";
 const manager = new BleManager();
+const SERVICE_UUID = "12345678-1234-1234-1234-123456789abc";
+const CHAR_UUID = "87654321-4321-4321-4321-cba987654321";
 
 export default function IndexScreen() {
   const [isScanning, setIsScanning] = useState(false);
@@ -78,19 +81,46 @@ export default function IndexScreen() {
         manager.stopDeviceScan();
         return;
       }
-      //console.log("Found device : ", device?.name);
-      if (device && (device.name || device.localName)) {
+
+      if (device) {
         setDevices((prev) => {
           const exists = prev.some((d) => d.id === device.id);
           if (exists) return prev;
-          return [
-            ...prev,
-            { id: device.id, name: device.name || device.localName },
-          ];
+          return [...prev, device]; // STORE FULL DEVICE
         });
-        console.log("Found device:", device.name || device.localName);
+
+        console.log("Found device:", device.id, device.name);
       }
     });
+  };
+
+  const connectAndSendHi = async (device: Device) => {
+    try {
+      manager.stopDeviceScan();
+      setIsScanning(false);
+
+      console.log("👉 Connecting to", device.id);
+
+      const connectedDevice = await manager.connectToDevice(device.id);
+      console.log("✅ Connected");
+
+      await connectedDevice.discoverAllServicesAndCharacteristics();
+      console.log("✅ Services discovered");
+
+      const base64Msg = Buffer.from("hi").toString("base64");
+
+      await connectedDevice.writeCharacteristicWithResponseForService(
+        SERVICE_UUID,
+        CHAR_UUID,
+        base64Msg
+      );
+
+      console.log("✅ HI SENT");
+      Alert.alert("Success", "Sent: hi");
+    } catch (e: any) {
+      console.log("❌ Error:", e);
+      Alert.alert("Error", e.message || "Failed to send");
+    }
   };
 
   const stopScan = () => {
